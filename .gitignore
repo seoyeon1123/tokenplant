@@ -11,6 +11,7 @@ dist/
 # 파이썬 검사기
 __pycache__/
 *.pyc
+.venv/
 
 # 작업용 찌꺼기
 _to_delete/

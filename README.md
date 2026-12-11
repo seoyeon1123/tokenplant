@@ -167,11 +167,22 @@ swift run            # straight from source, no bundle — the launch-at-login t
 `verify/` holds checkers for environments with no Swift toolchain. They can't typecheck, but they
 do catch half-deleted symbols after a refactor and balance regressions.
 
+The first two parse Swift with tree-sitter and need **Python 3.10+** plus two packages. macOS ships
+3.9, where no compatible pair of `tree-sitter` / `tree-sitter-swift` exists — use a venv:
+
 ```bash
-python3 verify/check_syntax.py .    # tree-sitter-swift parse
-python3 verify/check_members.py .   # missing members · missing enum cases
+brew install python@3.13
+"$(brew --prefix python@3.13)/bin/python3.13" -m venv .venv
+.venv/bin/pip install -r verify/requirements.txt
+```
+
+The other checkers are standard library only and run on any `python3`.
+
+```bash
+python3 verify/check_syntax.py .    # tree-sitter-swift parse (needs the venv)
+python3 verify/check_members.py .   # missing members · missing enum cases (needs the venv)
 python3 verify/check_data.py        # sprite grids · price table parity across both languages
-python3 verify/run_tests.py         # engine ported to Python + 437 assertions
+python3 verify/run_tests.py         # engine ported to Python + 446 assertions
 python3 verify/make_icon.py         # sprites → Resources/AppIcon.icns
 python3 verify/preview_species.py   # species x stage contact sheet
 python3 verify/gen_motifs.py --write  # Python motifs → generated Swift

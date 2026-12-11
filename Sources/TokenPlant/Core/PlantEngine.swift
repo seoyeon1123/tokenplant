@@ -559,8 +559,10 @@ enum PlantEngine {
         let idle = DayKey.days(from: save.lastWaterDay, to: today)
         if idle < PlantBalance.thirstyAfterIdleDays { return 0 }
         if idle >= PlantBalance.parchedAfterIdleDays { return 1 }
-        let span = Double(PlantBalance.parchedAfterIdleDays - PlantBalance.thirstyAfterIdleDays)
-        return min(1, Double(idle - PlantBalance.thirstyAfterIdleDays) / max(1, span))
+        // `thirstyAfterIdleDays` 당일에 0 을 돌려주면 "3일부터 마른다"가 실제로는 4일부터가 된다.
+        // 그 날을 램프의 첫 칸으로 센다 — 3일 0.2 → 7일 1.0.
+        let span = Double(PlantBalance.parchedAfterIdleDays - PlantBalance.thirstyAfterIdleDays + 1)
+        return min(1, Double(idle - PlantBalance.thirstyAfterIdleDays + 1) / max(1, span))
     }
 
     /// 목이 마르기 시작하면 한 번 알린다 — 연출 대기열에 쌓아 다음에 열 때 보여준다.
@@ -667,7 +669,7 @@ enum PlantEngine {
 
     @discardableResult
     static func buy(_ item: ShopItem, _ save: inout PlantSave,
-                    roll: UInt64 = UInt64.random(in: 0..<1_000_000),
+                    roll: UInt64 = UInt64.random(in: 0...UInt64.max),
                     now: Date = Date()) -> PurchaseResult {
         let check = canBuy(item, save)
         guard check == .ok else { return check }
@@ -893,6 +895,78 @@ enum PlantEngine {
             ?? PlantBalance.rawPerML
         return PlantBalance.cycleWater(dailyRaw: dailyRate(save),
                                        rawPerML: ratio)
+    }
+
+    /// 초반 그루의 목표를 이 사람 속도로 다시 잡는다.
+    /// **갱신마다 시도하되, 그루당 한 번만 · 줄이는 방향만.**
+    ///
+    /// 첫 그루는 `load()` 안에서 심긴다 — 그때 `dailyRaw` 가 비어 있어서 목표가
+    /// `assumedDailyRaw`(하루 105M) 기준 422,576mL 로 박힌다. 하루 5M 쓰는 사람에게 **588일**,
+    /// 그것도 첫날 상한으로 3~5단계까지 올라간 뒤 1년 반 동안 안 움직이는 상태다.
+    /// 첫 그루가 리텐션을 결정하는데 그게 남의 값으로 정해져 있었다.
+    ///
+    /// 조건을 두 번 고쳤다:
+    ///
+    ///  - 처음엔 백필 안에서만 불렀다. 그런데 설치 시점에 로그가 아예 없는 사람은
+    ///    백필이 빈손으로 돌아와 재조정이 no-op 이면서 `historyBackfilled` 만 켜져,
+    ///    3일 뒤 실제 유입이 측정돼도 **다시 잡을 기회가 없었다.** → 갱신마다 시도한다.
+    ///  - `stageIndex == 0` 만 봤다. 첫날 상한이 바로 3~5단계까지 밀어올려서
+    ///    이 조건에 **한 번도** 걸리지 않았다. → 단계가 아니라 **줄이는 방향인지**로 판단한다.
+    ///  - 그러자 이번엔 **쉬면 이득**이 됐다. 며칠 안 쓰면 14일 평균이 내려가 목표가 줄고,
+    ///    "줄이는 방향만"이라 그대로 적용돼 진행도가 앞으로 뛴다. 실측으로 20일차에
+    ///    안 쉰 사람 73.0% vs 사흘 쉰 사람 82.1%. → **그루당 한 번**으로 막는다.
+    ///
+    /// 실측: 로그 없이 설치한 하루 5M 사용자가 2일째에 422,576 → 36,848mL 로 잡히고
+    /// "이식까지 567일" → "45일" 로 바뀐다. 그 전에는 첫 그루가 영영 완주하지 못했다.
+    static func refitCycles(_ save: inout PlantSave) {
+        // 측정이 되기 전에는 손대지 않는다. 안 그러면 기본값 ↔ 측정값 사이에서 목표가 흔들린다.
+        guard dailyRateIsMeasured(save) else { return }
+        let fitted = PlantEngine.seedCycle(save)
+
+        for key in [\PlantSave.pot, \PlantSave.pot2] {
+            guard var p = save[keyPath: key] else { continue }
+
+            // **그루당 한 번.** 매번 맞췄더니 며칠 쉰 사람의 목표가 같이 줄어서
+            // 진행도가 앞으로 뛰었다(20일차에 안 쉰 73.0% vs 사흘 쉰 82.1%).
+            // 스트릭이 빠짐을 벌주는데 여기서 보상하면 두 규칙이 반대로 간다.
+            guard !p.cycleFitted else { continue }
+            // 판정 기회는 측정이 처음 된 이 순간 한 번뿐이다. 줄이지 않기로 해도 표시는 남긴다 —
+            // 안 남기면 며칠 쉬어 평균이 내려간 날 다시 여기 와서 목표가 줄어든다.
+            // **줄이는 방향만.** 늘리면 게이지가 뒤로 가고 "쓰면 자란다"가 깨진다.
+            // 줄이는 건 반대로 진행도가 앞으로 뛰는 것이라 사용자가 손해 볼 게 없다.
+            // 사이클 1/3 을 넘긴 그루는 그냥 둔다 — 그쯤이면 그 목표로 계획을 세웠다.
+            guard fitted < p.cycleWater, p.water < p.cycleWater / 3 else {
+                p.cycleFitted = true
+                save[keyPath: key] = p
+                continue
+            }
+
+            p.cycleWater = fitted
+            p.cycleFitted = true
+            // 단계 임계값이 목표의 **비율**이라 목표가 줄면 단계가 올라간다.
+            // `grow` 는 물이 들어올 때만 도니까 여기서 직접 맞춘다 —
+            // 안 하면 게이지는 꽉 찼는데 스프라이트만 씨앗인 상태가 남는다.
+            //
+            // **절대 내리지 않는다.** 여기만 대입이고 `grow` 는 `+= 1` 뿐이라,
+            // 역행이 새어 나올 수 있는 구멍은 이 줄 하나다. 0.2.7 에서 뒤쪽
+            // stageFractions 를 재분배하면서 모든 문턱이 뒤로 갔는데,
+            // 그때 이 줄이 기존 그루를 한 칸 깎아 내릴 수 있었다.
+            // 자란 게 줄어드는 건 사용자가 가장 못 참는 종류의 버그다.
+            let before = p.stageIndex
+            p.stageIndex = max(before, PlantBalance.stageIndex(forWater: p.water, cycle: fitted))
+            // `grow` 를 안 타므로 그 안에서 하던 일을 여기서 직접 한다.
+            // 특히 **열매는 그루당 한 번**이라, 재조정이 9단계를 건너뛰면 영영 못 본다.
+            if p.stageIndex > before {
+                PlantEngine.push(&save, .levelUp(stageIndex: p.stageIndex))
+                if p.stageIndex >= 8, !p.fruitHarvested {
+                    p.fruitHarvested = true
+                    PlantEngine.push(&save, .fruitHarvest)
+                }
+            }
+            save[keyPath: key] = p
+            // 목표가 줄면서 바로 완주가 될 수 있다. 알려주지 않으면 다 자란 채로 서 있는다.
+            if p.isReadyToTransplant { PlantEngine.push(&save, .readyToTransplant) }
+        }
     }
 
     /// 새 씨앗을 심는다. 종은 등급 가중 추첨, 행운은 별개로 굴린다.

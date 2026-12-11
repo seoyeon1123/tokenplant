@@ -98,7 +98,7 @@ final class PlantStore {
         }
         // 첫 실행이면 씨앗을 심는다. 화분이 비어 있으면 게이지도 상태 문구도 그릴 게 없다.
         if save.pot == nil {
-            PlantEngine.plantNewSeed(&save, roll: UInt64.random(in: 0..<1_000_000), now: clock())
+            PlantEngine.plantNewSeed(&save, roll: UInt64.random(in: 0...UInt64.max), now: clock())
             persist()
         }
     }
@@ -227,66 +227,9 @@ final class PlantStore {
         persist()
     }
 
-    /// 초반 그루의 목표를 이 사람 속도로 다시 잡는다.
-    /// **갱신마다 시도하되, 그루당 한 번만 · 줄이는 방향만.**
-    ///
-    /// 첫 그루는 `load()` 안에서 심긴다 — 그때 `dailyRaw` 가 비어 있어서 목표가
-    /// `assumedDailyRaw`(하루 105M) 기준 422,576mL 로 박힌다. 하루 5M 쓰는 사람에게 **588일**,
-    /// 그것도 첫날 상한으로 3~5단계까지 올라간 뒤 1년 반 동안 안 움직이는 상태다.
-    /// 첫 그루가 리텐션을 결정하는데 그게 남의 값으로 정해져 있었다.
-    ///
-    /// 조건을 두 번 고쳤다:
-    ///
-    ///  - 처음엔 백필 안에서만 불렀다. 그런데 설치 시점에 로그가 아예 없는 사람은
-    ///    백필이 빈손으로 돌아와 재조정이 no-op 이면서 `historyBackfilled` 만 켜져,
-    ///    3일 뒤 실제 유입이 측정돼도 **다시 잡을 기회가 없었다.** → 갱신마다 시도한다.
-    ///  - `stageIndex == 0` 만 봤다. 첫날 상한이 바로 3~5단계까지 밀어올려서
-    ///    이 조건에 **한 번도** 걸리지 않았다. → 단계가 아니라 **줄이는 방향인지**로 판단한다.
-    ///  - 그러자 이번엔 **쉬면 이득**이 됐다. 며칠 안 쓰면 14일 평균이 내려가 목표가 줄고,
-    ///    "줄이는 방향만"이라 그대로 적용돼 진행도가 앞으로 뛴다. 실측으로 20일차에
-    ///    안 쉰 사람 73.0% vs 사흘 쉰 사람 82.1%. → **그루당 한 번**으로 막는다.
-    ///
-    /// 실측: 로그 없이 설치한 하루 5M 사용자가 2일째에 422,576 → 36,848mL 로 잡히고
-    /// "이식까지 567일" → "45일" 로 바뀐다. 그 전에는 첫 그루가 영영 완주하지 못했다.
-    func refitUntouchedCycles() {
-        // 측정이 되기 전에는 손대지 않는다. 안 그러면 기본값 ↔ 측정값 사이에서 목표가 흔들린다.
-        guard dailyRateIsMeasured else { return }
-        let fitted = PlantEngine.seedCycle(save)
-
-        for key in [\PlantSave.pot, \PlantSave.pot2] {
-            guard var p = save[keyPath: key] else { continue }
-
-            // **그루당 한 번.** 매번 맞췄더니 며칠 쉰 사람의 목표가 같이 줄어서
-            // 진행도가 앞으로 뛰었다(20일차에 안 쉰 73.0% vs 사흘 쉰 82.1%).
-            // 스트릭이 빠짐을 벌주는데 여기서 보상하면 두 규칙이 반대로 간다.
-            guard !p.cycleFitted else { continue }
-            // 판정 기회는 측정이 처음 된 이 순간 한 번뿐이다. 줄이지 않기로 해도 표시는 남긴다 —
-            // 안 남기면 며칠 쉬어 평균이 내려간 날 다시 여기 와서 목표가 줄어든다.
-            // **줄이는 방향만.** 늘리면 게이지가 뒤로 가고 "쓰면 자란다"가 깨진다.
-            // 줄이는 건 반대로 진행도가 앞으로 뛰는 것이라 사용자가 손해 볼 게 없다.
-            // 사이클 1/3 을 넘긴 그루는 그냥 둔다 — 그쯤이면 그 목표로 계획을 세웠다.
-            guard fitted < p.cycleWater, p.water < p.cycleWater / 3 else {
-                p.cycleFitted = true
-                save[keyPath: key] = p
-                continue
-            }
-
-            p.cycleWater = fitted
-            p.cycleFitted = true
-            // 단계 임계값이 목표의 **비율**이라 목표가 줄면 단계가 올라간다.
-            // `grow` 는 물이 들어올 때만 도니까 여기서 직접 맞춘다 —
-            // 안 하면 게이지는 꽉 찼는데 스프라이트만 씨앗인 상태가 남는다.
-            //
-            // **절대 내리지 않는다.** 여기만 대입이고 `grow` 는 `+= 1` 뿐이라,
-            // 역행이 새어 나올 수 있는 구멍은 이 줄 하나다. 0.2.7 에서 뒤쪽
-            // stageFractions 를 재분배하면서 모든 문턱이 뒤로 갔는데,
-            // 그때 이 줄이 기존 그루를 한 칸 깎아 내릴 수 있었다.
-            // 자란 게 줄어드는 건 사용자가 가장 못 참는 종류의 버그다.
-            p.stageIndex = max(p.stageIndex,
-                               PlantBalance.stageIndex(forWater: p.water, cycle: fitted))
-            save[keyPath: key] = p
-        }
-    }
+    /// 초반 그루의 목표를 이 사람 속도로 다시 잡는다. 판정은 엔진에 있다
+    /// (`PlantEngine.refitCycles`) — 이 클래스는 호출과 저장만 한다.
+    func refitUntouchedCycles() { PlantEngine.refitCycles(&save) }
 
     /// 앱이 꺼져 있었거나 자정을 넘겼으면 다시 읽어야 할 날들(마지막 적립일 ~ 어제). 최대 14일.
     /// 첫 설치 전이면 nil — 설치 전 로그는 소급하지 않는다.
@@ -325,7 +268,7 @@ final class PlantStore {
 
     @discardableResult
     func buy(_ item: ShopItem) -> PurchaseResult {
-        let r = PlantEngine.buy(item, &save, roll: UInt64.random(in: 0..<1_000_000), now: clock())
+        let r = PlantEngine.buy(item, &save, roll: UInt64.random(in: 0...UInt64.max), now: clock())
         if r == .ok { persist() }
         return r
     }
@@ -357,7 +300,7 @@ final class PlantStore {
     @discardableResult
     func transplant(slot: Int = 0) -> Bool {
         let ok = PlantEngine.transplant(&save, slot: slot,
-                                        roll: UInt64.random(in: 0..<1_000_000), now: clock())
+                                        roll: UInt64.random(in: 0...UInt64.max), now: clock())
         if ok { persist(); pickCelebration() }
         return ok
     }
@@ -670,6 +613,19 @@ final class PlantStore {
 
     var daysToTransplant: Int? { daysToTransplant(0) }
 
+    /// 다음 **단계**까지 예상 일수 — `daysToTransplant` 와 같은 분모를 쓴다.
+    ///
+    /// mL 로 쓰면 읽히지 않는다. 「다음까지 71,945 mL」는 내일인지 다음 주인지 알 수 없어서,
+    /// 하루 종일 토큰을 쓴 사람이 "표시가 안 뜬다"고 읽었다. 실제로는 정상 동작 중이었다.
+    func daysToNextStage(_ slot: Int) -> Int? {
+        guard let remaining = waterToNext(slot), remaining > 0 else { return nil }
+        let measured = measuredDailyWater ?? max(1, dailyRate / PlantBalance.rawPerML)
+        let perDay = PlantBalance.applied(water: measured,
+                                          streakDays: streakDays,
+                                          fertilizerActive: save.fertilizerActive(now: clock()))
+        return Int((Double(remaining) / Double(max(1, perDay))).rounded(.up))
+    }
+
     var statusLine: String {
         switch displayState {
         case .seed:     return L10n.text("막 심었어요. 토큰을 쓰면 저절로 자랍니다.")
@@ -700,7 +656,7 @@ final class PlantStore {
 
     func resetForPreview() {
         save = PlantSave()
-        PlantEngine.plantNewSeed(&save, roll: UInt64.random(in: 0..<1_000_000), now: clock())
+        PlantEngine.plantNewSeed(&save, roll: UInt64.random(in: 0...UInt64.max), now: clock())
         _ = PlantEngine.drainEvents(&save)
         celebration = nil
         todayWater = 0

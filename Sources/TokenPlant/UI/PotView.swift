@@ -344,8 +344,11 @@ struct PotView: View {
     private var gaugeLeft: String { L10n.text("총 \(Int(shownWater).formatted()) mL") }
 
     private var gaugeRight: String {
-        guard let left = store.waterToNext(slot) else { return L10n.text("만렙") }
-        return L10n.text("다음까지 \(left.formatted()) mL")
+        guard store.waterToNext(slot) != nil else { return L10n.text("만렙") }
+        // 남은 **양**이 아니라 남은 **시간**을 말한다. mL 은 며칠인지 환산이 안 돼서,
+        // 하루 종일 쓴 사람이 숫자가 줄어드는 걸 보고도 "표시가 안 뜬다"고 읽었다.
+        guard let days = store.daysToNextStage(slot) else { return L10n.text("곧 자라요") }
+        return L10n.text("다음까지 약 \(days)일")
     }
 
     /// 이 화분의 목표. 아직 안 심었으면 지금 심으면 잡힐 목표를 미리 보여준다.

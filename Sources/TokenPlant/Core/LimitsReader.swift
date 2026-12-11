@@ -164,14 +164,16 @@ enum LimitsReader {
             if let u = fiveHour?.utilization {
                 out.append(.init(key: "claude.fiveHour", name: L10n.text("Claude 5시간"),
                                  kind: .session, utilization: u))
-            } else if let e = limits?.first(where: { $0.kind == "session" }), let u = e.percent {
+            } else if let e = limits?.first(where: { $0.kind == "session" && $0.isActive != false }),
+                      let u = e.percent {
                 out.append(.init(key: "claude.fiveHour", name: L10n.text("Claude 5시간"),
                                  kind: .session, utilization: u))
             }
             if let u = sevenDay?.utilization {
                 out.append(.init(key: "claude.sevenDay", name: L10n.text("Claude 주간"),
                                  kind: .weekly, utilization: u))
-            } else if let e = limits?.first(where: { $0.kind == "weekly_all" }), let u = e.percent {
+            } else if let e = limits?.first(where: { $0.kind == "weekly_all" && $0.isActive != false }),
+                      let u = e.percent {
                 out.append(.init(key: "claude.sevenDay", name: L10n.text("Claude 주간"),
                                  kind: .weekly, utilization: u))
             }

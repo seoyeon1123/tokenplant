@@ -166,8 +166,8 @@ struct CollectionView: View {
             }
             row(L10n.text("부은 총 물"), "\(store.save.waterSinceInstall.formatted()) mL")
             row(L10n.text("누적 원시 토큰"), TokenFormat.short(store.save.rawSinceInstall))
-            if store.save.streakDays > 0 {
-                row(L10n.text("연속 사용"), L10n.text("\(store.save.streakDays)일 (+\(PlantBalance.streakBonusPercent(days: store.save.streakDays))%)"))
+            if store.streakDays > 0 {
+                row(L10n.text("연속 사용"), L10n.text("\(store.streakDays)일 (+\(PlantBalance.streakBonusPercent(days: store.streakDays))%)"))
             }
         }
     }

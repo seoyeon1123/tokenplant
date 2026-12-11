@@ -142,6 +142,19 @@ final class AppModel {
                 store.backfillHistory(history)
             }
 
+            // 앱이 꺼져 있던 날과 자정을 넘긴 마지막 몇십 초를 **그날 날짜로** 메운다.
+            // 이게 없으면 그 사이 매일 CLI 를 써도 지갑·성장·스트릭 어디에도 안 들어간다.
+            //
+            // **`store.update` 보다 앞이어야 한다.** 뒤로 가면 `ingest` 가 `lastUseDay` 를
+            // 오늘로 찍어버리고, `bumpStreak` 의 역행 가드(`today < lastUseDay`)에 막혀
+            // 지난 날이 스트릭에 한 칸도 안 들어간다.
+            if let missed = store.missedDays(today: today), let from = missed.first {
+                let byDay = await Task.detached(priority: .utility) {
+                    UsageReader.readDays(missed)
+                }.value
+                if !byDay.isEmpty { store.catchUp(byDay, from: from) }
+            }
+
             let snapshot = await Task.detached(priority: .utility) {
                 UsageReader.readToday(today)
             }.value
@@ -466,14 +479,14 @@ struct HomeTab: View {
         if store.freeDraws > 0 {
             Text(L10n.text("선물 도착 · 상점에서 열어보세요"))
                 .font(.system(size: 10, weight: .medium)).foregroundStyle(Color.orange)
-        } else if store.save.streakDays > 0 {
+        } else if store.streakDays > 0 {
             // 세 가지를 **한 줄에** 넣는다: 며칠째 · 지금 받는 보너스 · 다음 선물까지.
             // 따로 두면 줄이 세 개가 되는데, 셋 다 "이어서 쓰고 있다"는 한 가지 이야기다.
             HStack(spacing: 5) {
                 Image(systemName: "flame.fill")
                     .font(.system(size: 9)).foregroundStyle(Color.orange)
-                Text(L10n.text("\(store.save.streakDays)일째")).font(.system(size: 10, weight: .medium))
-                let bonus = PlantBalance.streakBonusPercent(days: store.save.streakDays)
+                Text(L10n.text("\(store.streakDays)일째")).font(.system(size: 10, weight: .medium))
+                let bonus = PlantBalance.streakBonusPercent(days: store.streakDays)
                 if bonus > 0 {
                     Text(L10n.text("물 +\(bonus)%"))
                         .font(.system(size: 10, design: .monospaced))

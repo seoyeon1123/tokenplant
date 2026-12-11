@@ -768,6 +768,13 @@ def main(root):
 
     known = sum(len(v) for v in declared.values())
     print(f"\n감시 타입 {len(declared)}개 · 선언 {known}개 · 의심 {total}건")
+    # **0개를 검사하고 통과하면 안 된다.** 인자를 빼먹고 `verify/` 안에서 돌리면
+    # Swift 파일이 하나도 안 잡히는데 「의심 0건」이 찍혀서 초록불로 보였다.
+    # 검사기가 조용히 아무것도 안 하는 건 실패보다 나쁘다 — 아무도 다시 안 본다.
+    if not declared:
+        print("감시할 타입을 하나도 못 찾았다 — 저장소 뿌리를 인자로 넘겼는지 보라:"
+              " python3 verify/check_members.py .")
+        return 2
     return 1 if total else 0
 
 

@@ -1,0 +1,15 @@
+# verify/check_syntax.py · check_members.py 전용. 나머지 검사기는 표준 라이브러리만 쓴다.
+#
+# **Python 3.10 이상이 필요하다.** macOS 기본 python3 는 3.9 라 여기서 막힌다:
+# PyPI 의 tree-sitter-swift 는 전부 ABI 15 인데, ABI 15 를 받는 tree-sitter 는
+# 0.24 부터고 그게 Python 3.10 이상을 요구한다. 3.9 에서는 맞는 조합이 **없다**.
+#
+#   brew install python@3.13
+#   "$(brew --prefix python@3.13)/bin/python3.13" -m venv .venv
+#   .venv/bin/pip install -r verify/requirements.txt
+#   .venv/bin/python verify/check_syntax.py .
+#
+# 버전을 박아두는 이유: 둘의 ABI 가 맞아야만 돌아간다. 각자 최신을 깔면
+# 언젠가 한쪽만 올라가서 "Incompatible Language version" 으로 멈춘다.
+tree-sitter==0.26.0
+tree-sitter-swift==0.7.4
