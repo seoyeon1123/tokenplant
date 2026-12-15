@@ -244,11 +244,41 @@ extension SceneLayout {
     /// 쓰므로 14px 까지는 실제로 닿지 않는다(제일 넓은 징검다리만 2px 겹친다).
     /// 간격이 변하는 건 눈에 안 띄고, 자리가 생기는 건 눈에 띈다.
     func decorSpots(count: Int) -> [(x: Int, y: Int)] {
-        let step = max(Self.decorMinStep,
-                       min(Self.decorMaxStep, (width - 6) / max(1, count)))
-        let per = max(1, (width - 6) / step)
-        return (0..<per).map { (x: 3 + $0 * step, y: height - 2) }
+        // 한 줄로 들어가면 **한 줄** — 넓은 티어는 모습이 그대로다.
+        let one = max(Self.decorMinStep,
+                      min(Self.decorMaxStep, (width - 6) / max(1, count)))
+        if (width - 6) / one >= count {
+            return (0..<max(1, (width - 6) / one)).map { (x: 3 + $0 * one, y: height - 2) }
+        }
+
+        // 안 들어가면 두 줄로 **반반**. 앞줄부터 채우면 온실이 9/3 으로 쏠린다.
+        let per = min(max(1, (count + 1) / 2),
+                      max(1, (width - 6) / Self.decorMinStep))
+        var step = Self.decorMinStep
+        var off = 0
+        // 뒷줄은 반 칸 어긋나야 격자처럼 안 보인다. 어긋냄이 캔버스를 넘기면
+        // 간격을 좁혀 자리를 만든다 — **자리가 먼저, 어긋냄은 그 다음**이다.
+        let start = min(Self.decorMaxStep, max(Self.decorMinStep, (width - 6) / per))
+        for cand in stride(from: start, through: Self.decorMinStep, by: -1) {
+            guard (width - 6) / cand >= per else { continue }
+            step = cand
+            if 3 + cand / 2 + (per - 1) * cand + DecorIcons.size <= width {
+                off = cand / 2
+                break
+            }
+        }
+        let front = (0..<per).map { (x: 3 + $0 * step, y: height - 2) }
+        let back = (0..<per).map { (x: 3 + off + $0 * step,
+                                    y: height - 2 - Self.decorBackLift) }
+        return front + back
     }
+
+    /// 뒷줄을 이만큼 올린다. 16px 스프라이트가 안 겹치는 최소치에 숨 쉴 틈 4px.
+    ///
+    /// 예전에 줄을 늘리려다 두 번 실패했다 — 18px 올리니 뒷줄이 지평선을 넘어
+    /// 버섯이 허공에 떴고, 12px 만 올리니 그루 줄과 겹쳤다. 둘 다 **땅이 얕아서**
+    /// 생긴 일이었다(작은 화단이 48px). 땅을 깊게 잡은 지금은 둘 다 안 난다.
+    static let decorBackLift = 20
 
     /// 장식 간격의 위아래. 위는 여유 있을 때의 간격, 아래는 **실제로 닿기 시작하는** 선.
     static let decorMaxStep = DecorIcons.size + 2

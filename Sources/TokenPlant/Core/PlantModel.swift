@@ -290,15 +290,19 @@ struct GardenTier: Sendable, Equatable {
     var unlock: String
 
     static let all: [GardenTier] = [
-        .init(key: "sill",   name: L10n.text("창가"),      need: 0,  canvas: (72, 40),   unlock: L10n.text("화분만")),
-        .init(key: "balc",   name: L10n.text("베란다"),    need: 1,  canvas: (88, 44),   unlock: L10n.text("첫 이식")),
-        .init(key: "bed",    name: L10n.text("작은 화단"), need: 3,  canvas: (104, 48),  unlock: L10n.text("정원 창")),
+        // 캔버스가 **장식 열두 개를 못 담고 있었다.** 창가가 한 줄에 4자리뿐인데
+        // 장식은 11일치면 다 모인다 — 2주 만에 다 사고 15개월을 기다려야 놓을 수 있었다.
+        // 너비를 넓히면 도감 미니뷰 배율이 1배로 떨어져서(292 / 너비) 도트가 손톱만 해진다.
+        // 그래서 넓히는 대신 **땅을 깊게** 하고 장식을 두 줄로 나눈다.
+        .init(key: "sill",   name: L10n.text("창가"),      need: 0,  canvas: (96, 64),   unlock: L10n.text("화분만")),
+        .init(key: "balc",   name: L10n.text("베란다"),    need: 1,  canvas: (104, 68),  unlock: L10n.text("첫 이식")),
+        .init(key: "bed",    name: L10n.text("작은 화단"), need: 3,  canvas: (112, 72),  unlock: L10n.text("정원 창")),
         // "명패" 라고 적어뒀는데 명패는 잠겨 있지 않다 — 정원 창이 열리는 3그루부터 바로 눌린다.
         // 뒷마당에서 실제로 새로 생기는 건 울타리와 길이다.
-        .init(key: "yard",   name: L10n.text("뒷마당"),    need: 6,  canvas: (136, 56),  unlock: L10n.text("울타리·길")),
-        .init(key: "green",  name: L10n.text("온실"),      need: 10, canvas: (168, 64),  unlock: L10n.text("계절·밤낮")),
-        .init(key: "arbor",  name: L10n.text("수목원"),    need: 18, canvas: (224, 88),  unlock: L10n.text("연못·PNG 내보내기")),
-        .init(key: "forest", name: L10n.text("비밀의 숲"), need: 30, canvas: (272, 104), unlock: L10n.text("정원 만렙")),
+        .init(key: "yard",   name: L10n.text("뒷마당"),    need: 6,  canvas: (136, 84),  unlock: L10n.text("울타리·길")),
+        .init(key: "green",  name: L10n.text("온실"),      need: 10, canvas: (168, 96),  unlock: L10n.text("계절·밤낮")),
+        .init(key: "arbor",  name: L10n.text("수목원"),    need: 18, canvas: (224, 112), unlock: L10n.text("연못·PNG 내보내기")),
+        .init(key: "forest", name: L10n.text("비밀의 숲"), need: 30, canvas: (272, 128), unlock: L10n.text("정원 만렙")),
     ]
 
     static func tier(forCount n: Int) -> GardenTier {

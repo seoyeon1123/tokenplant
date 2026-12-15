@@ -68,9 +68,13 @@ def species_catalog():
     # 필드 순서·추가에 안 깨지게 항목 단위로 자른 뒤 키별로 읽는다.
     # 전엔 한 줄 정규식이라 `motif:` 를 덧붙이자마자 0종이 파싱됐다.
     for chunk in body.split(".init(id:")[1:]:
-        chunk = chunk[: chunk.index(")")]
+        # **`)` 에서 자르면 안 된다.** 중국어 지역화가 들어오면서 이름이
+        # `name: L10n.text("민들레")` 가 됐는데, 그 닫는 괄호가 먼저 걸려서
+        # 항목이 이름 직후에서 통째로 잘렸다 — 모든 필드가 None 으로 읽혔고
+        # `preview_species.py` · `gen_gif.py` 가 그때부터 못 돌았다.
+        # 항목 경계는 이미 `.init(id:` 로 갈라져 있으니 더 자를 이유가 없다.
         def field(key, default=None):
-            m = re.search(rf'{key}: "([^"]*)"', chunk)
+            m = re.search(rf'{key}: (?:L10n\.text\()?"([^"]*)"', chunk)
             return m.group(1) if m else default
         def bare(key):
             m = re.search(rf"{key}: \.(\w+)", chunk)

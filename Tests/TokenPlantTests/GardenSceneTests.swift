@@ -567,7 +567,11 @@ final class GardenSceneTests: XCTestCase {
     func testDecorationsDrawInFrontOfTrees() {
         let layout = SceneLayout.byKey("yard")
         // 앞줄 그루 자리(24)와 겹치는 자리에 장식을 놓는다.
-        let spot = [21, layout.height - 2]
+        //
+        // **y 는 장식 뒷줄이다.** 땅을 깊게 잡은 뒤로 앞줄(height - 2)은 그루와
+        // 세로로 안 겹쳐서, 거기 두면 덮을 일이 없어 이 테스트가 공허해진다.
+        // 깊이가 실제로 겨뤄지는 건 그루 앞줄과 장식 뒷줄 사이다.
+        let spot = [21, layout.height - 2 - SceneLayout.decorBackLift]
         let full = (0..<layout.slotCount).map { i in
             GardenEntry(speciesID: PlantSpecies.catalog[i % PlantSpecies.catalog.count].id,
                         plantedAt: Date(timeIntervalSince1970: 0),

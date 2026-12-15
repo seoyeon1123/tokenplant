@@ -122,17 +122,55 @@ def check_scene():
                 if x < 0 or x + sprite > L["w"]:
                     bad(where, f"x={x} 에서 나무가 오른쪽으로 넘친다 (+{sprite} > {L['w']})")
 
-    # 장식 자리 — GardenView.decorSpots 와 같은 식 (한 줄, 간격 14~18px)
-    for key, L in layouts.items():
-        for step in (14, 18):
-            for i in range(max(1, (L["w"] - 6) // step)):
-                x = 3 + i * step
-                if x + 16 > L["w"]:
-                    bad(key, f"간격 {step}px 에서 장식 {i + 1}번째가 x={x} 로 넘친다")
-    # 마지막 두 티어는 장식 열두 개를 다 담아야 한다 — 못 담으면 뽑아도 안 보인다.
-    for key in ("arbor", "forest"):
-        if key in layouts and max(1, (layouts[key]["w"] - 6) // 14) < 12:
-            bad(key, "장식 자리가 12개보다 적다 — 뽑은 장식이 정원에 안 나온다")
+    # 장식 자리 — `GardenView.decorSpots` 와 **같은 식**이어야 한다.
+    # 손으로 다시 적으면 갈린다(실제로 한 줄짜리 옛 식이 여기 남아 있었다).
+    MIN_STEP, MAX_STEP, DSIZE, BACK_LIFT = 14, 18, 16, 20
+
+    def decor_spots(w, h, count):
+        one = max(MIN_STEP, min(MAX_STEP, (w - 6) // max(1, count)))
+        if (w - 6) // one >= count:
+            return [(3 + i * one, h - 2) for i in range(max(1, (w - 6) // one))]
+        per = min(max(1, (count + 1) // 2), max(1, (w - 6) // MIN_STEP))
+        step, off = MIN_STEP, 0
+        for cand in range(min(MAX_STEP, max(MIN_STEP, (w - 6) // per)), MIN_STEP - 1, -1):
+            if (w - 6) // cand < per:
+                continue
+            step = cand
+            if 3 + cand // 2 + (per - 1) * cand + DSIZE <= w:
+                off = cand // 2
+                break
+        return ([(3 + i * step, h - 2) for i in range(per)]
+                + [(3 + off + i * step, h - 2 - BACK_LIFT) for i in range(per)])
+
+    order = ["sill", "balc", "bed", "yard", "green", "arbor", "forest"]
+    prev = 0
+    for key in order:
+        L = layouts.get(key)
+        if not L:
+            continue
+        w, h, horizon = L["w"], L["h"], int(L["h"] * 0.42)
+        spots = decor_spots(w, h, 12)
+        for n, (x, y) in enumerate(spots, 1):
+            if x + DSIZE > w:
+                bad(key, f"장식 {n}번째가 x={x} 로 오른쪽을 넘친다")
+            if y > h or y - DSIZE < 0:
+                bad(key, f"장식 {n}번째가 y={y} 로 캔버스를 벗어난다")
+        # 뒷줄 **위쪽**이 지평선보다 위면 땅이 아니라 하늘에 선다 — 허공에 뜬 버섯이 그거였다.
+        if min(y for _, y in spots) - DSIZE < horizon:
+            bad(key, f"장식 뒷줄이 지평선({horizon}) 위로 올라간다 — 허공에 뜬다")
+        # 장식은 11일치면 다 모인다. 어느 티어에서든 열둘이 다 서야 한다.
+        if len(spots) < 12:
+            bad(key, f"장식 자리가 {len(spots)}개뿐 — 나머지가 마지막 칸에 포개진다")
+        # 티어가 커질수록 자리가 줄면 안 된다 — 넓혔는데 겹치기 시작한다.
+        if len(spots) < prev:
+            bad(key, f"자리 {len(spots)} 가 앞 티어({prev})보다 좁다")
+        prev = len(spots)
+        # 그루 앞줄이 장식 뒷줄에 붙으면 깊이가 안 읽힌다(두 번 실패한 자리).
+        if L["rows"]:
+            front_b = L["rows"][-1][0]
+            back_b = h - 2 - BACK_LIFT
+            if front_b >= back_b - 3:
+                bad(key, f"그루 앞줄({front_b})이 장식 뒷줄({back_b})에 붙는다")
 
 
 # ── 2. 계절 팔레트 ─────────────────────────────────────────────
@@ -706,9 +744,15 @@ def check_decor_reachable():
         bad("decorPlacements",
             f"건너뛰는 가지가 {code.count('continue')}개다 — 안 그린 장식은 끌 수도 없다")
 
-    # 줄은 **하나**다. 늘리는 쪽은 두 번 다 깨졌다(뒷줄이 하늘로 / 그루 줄과 겹침).
-    # 대신 간격이 가진 개수에 맞춰 좁아져야 한다 — 고정 18px 면 화단이 5칸에서 멈춘다.
-    spec = view[view.index("func decorSpots(count:"):][:900]
+    # 줄은 이제 **둘까지** 간다. 예전엔 여기서 "줄은 하나"를 못처럼 박아뒀는데,
+    # 그건 규칙이 아니라 **그때의 한계**였다 — 땅이 얕아서(작은 화단 48px) 뒷줄이
+    # 하늘로 뜨거나 그루와 겹쳤을 뿐이다. 땅을 깊게 잡은 뒤로는 둘 다 안 난다.
+    # 줄 수를 세는 대신 **결과를 잰다**(위의 티어별 수치 검사가 그 일을 한다):
+    # 자리가 열둘 이상인가 · 캔버스를 안 넘는가 · 뒷줄이 지평선 아래인가 ·
+    # 그루 앞줄과 안 붙는가. 모양을 고정하면 고칠 수 있는 것도 못 고치게 된다.
+    #
+    # 간격이 가진 개수에 맞춰 좁아지는 것만 여기서 본다 — 고정 18px 면 금세 넘친다.
+    spec = view[view.index("func decorSpots(count:"):][:2400]
     # 상수 이름만 찾으면 식을 통째로 바꿔도 안 걸린다(`step = decorMaxStep` 으로
     # 고정해봤더니 min(...) 안에 남은 이름 때문에 그대로 통과했다).
     # **개수로 나누는지**를 본다 — 그게 "좁아진다" 의 전부다.
@@ -716,10 +760,9 @@ def check_decor_reachable():
         bad("decorSpots", "간격이 개수에 따라 안 좁아진다 — 고정 간격이면 작은 티어가 금세 넘친다")
     if "/ max(1, count)" not in spec:
         bad("decorSpots", "간격이 가진 개수를 안 본다 — 고정 간격이면 작은 티어가 금세 넘친다")
-    # 반환 타입에도 `y:` 가 있으므로 **본문만** 센다. 자리를 만드는 식이 둘이면 줄이 둘이다.
-    body = spec[spec.index("{"):spec.index("\n    }")]
-    if "height - 2" not in body or body.count("y:") != 1:
-        bad("decorSpots", "장식 줄이 하나가 아니다 — 늘린 줄은 그루와 겹치거나 하늘로 뜬다")
+    # 앞줄은 **바닥에 붙어야** 한다. 여기가 뜨면 장식 전체가 공중에 선다.
+    if "height - 2" not in spec:
+        bad("decorSpots", "앞줄이 바닥(height - 2)에 안 붙는다")
 
     size = 16
     lo = int(re.search(r"decorMinStep = DecorIcons.size - (\d+)", view).group(1))

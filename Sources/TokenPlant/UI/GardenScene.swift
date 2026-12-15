@@ -59,32 +59,35 @@ struct SceneLayout: Sendable {
     let rows: [(baseline: Int, xs: [Int])]
 
     static let all: [SceneLayout] = [
-        .init(key: "sill", width: 72, height: 40,
+        // **땅이 얕은 게 문제였다.** 장식이 한 줄뿐이라 창가는 4자리였고, 넘치는 건
+        // 마지막 칸에 포개졌다. 높이를 키워 지평선 아래에 장식 두 줄이 온전히 들어가게
+        // 한다 — 뒷줄 위쪽이 지평선보다 아래여야 허공에 뜨지 않는다.
+        .init(key: "sill", width: 96, height: 64,
               features: [.sill, .sky],
               rows: []),
-        .init(key: "balc", width: 88, height: 44,
+        .init(key: "balc", width: 104, height: 68,
               features: [.sill, .sky],
-              rows: [(baseline: 30, xs: [36])]),
-        .init(key: "bed", width: 104, height: 48,
+              rows: [(baseline: 40, xs: [44])]),
+        .init(key: "bed", width: 112, height: 72,
               features: [.grass, .sky],
-              rows: [(baseline: 34, xs: [12, 44, 76])]),
-        .init(key: "yard", width: 136, height: 56,
+              rows: [(baseline: 40, xs: [12, 48, 84])]),
+        .init(key: "yard", width: 136, height: 84,
               features: [.fence, .grass, .path, .sky],
-              rows: [(baseline: 34, xs: [8, 40, 72, 104]), (baseline: 44, xs: [24, 88])]),
-        .init(key: "green", width: 168, height: 64,
+              rows: [(baseline: 44, xs: [8, 40, 72, 104]), (baseline: 56, xs: [24, 88])]),
+        .init(key: "green", width: 168, height: 96,
               features: [.glass, .grass, .path],
-              rows: [(baseline: 38, xs: [8, 36, 64, 92, 120, 148]), (baseline: 50, xs: [22, 78, 106, 134])]),
+              rows: [(baseline: 48, xs: [8, 36, 64, 92, 120, 148]), (baseline: 62, xs: [22, 78, 106, 134])]),
         // 수목원은 18그루를 담아야 한다(해금 조건). 슬롯이 그보다 적으면 이식한 그루가
         // 조용히 사라진다 — 처음 좌표는 16개뿐이었고 오른쪽 끝 하나는 캔버스를 넘겼다.
-        .init(key: "arbor", width: 224, height: 88,
+        .init(key: "arbor", width: 224, height: 112,
               features: [.fence, .grass, .pond, .sky],
-              rows: [(baseline: 46, xs: [4, 26, 48, 70, 92, 114, 136, 158, 180, 202]),
-                     (baseline: 64, xs: [15, 38, 61, 84, 107, 130, 153, 176, 199])]),
-        .init(key: "forest", width: 272, height: 104,
+              rows: [(baseline: 54, xs: [4, 26, 48, 70, 92, 114, 136, 158, 180, 202]),
+                     (baseline: 72, xs: [15, 38, 61, 84, 107, 130, 153, 176, 199])]),
+        .init(key: "forest", width: 272, height: 128,
               features: [.grass, .path, .pond, .sky],
-              rows: [(baseline: 48, xs: [4, 29, 54, 79, 104, 129, 154, 179, 204, 229, 254]),
-                     (baseline: 66, xs: [14, 39, 64, 89, 114, 139, 164, 189, 214, 239]),
-                     (baseline: 84, xs: [6, 34, 62, 90, 118, 146, 174, 202, 230])]),
+              rows: [(baseline: 56, xs: [4, 29, 54, 79, 104, 129, 154, 179, 204, 229, 254]),
+                     (baseline: 74, xs: [14, 39, 64, 89, 114, 139, 164, 189, 214, 239]),
+                     (baseline: 92, xs: [6, 34, 62, 90, 118, 146, 174, 202, 230])]),
     ]
 
     static func byKey(_ k: String) -> SceneLayout { all.first { $0.key == k } ?? all[0] }

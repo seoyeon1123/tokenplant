@@ -78,10 +78,28 @@ OUTLINE = "#2b2016"
 MIN_STEP, MAX_STEP = DECOR.SIZE - 2, DECOR.SIZE + 2
 
 
+BACK_LIFT = 20      # SceneLayout.decorBackLift
+
+
 def decor_spots(lay, count):
-    w = lay["width"]
-    step = max(MIN_STEP, min(MAX_STEP, (w - 6) // max(1, count)))
-    return [(3 + i * step, lay["height"] - 2) for i in range(max(1, (w - 6) // step))]
+    """`SceneLayout.decorSpots` 포팅 — 한 줄로 들어가면 한 줄, 아니면 두 줄 반반."""
+    w, h = lay["width"], lay["height"]
+    one = max(MIN_STEP, min(MAX_STEP, (w - 6) // max(1, count)))
+    if (w - 6) // one >= count:
+        return [(3 + i * one, h - 2) for i in range(max(1, (w - 6) // one))]
+    per = min(max(1, (count + 1) // 2), max(1, (w - 6) // MIN_STEP))
+    step, off = MIN_STEP, 0
+    start = min(MAX_STEP, max(MIN_STEP, (w - 6) // per))
+    for cand in range(start, MIN_STEP - 1, -1):
+        if (w - 6) // cand < per:
+            continue
+        step = cand
+        if 3 + cand // 2 + (per - 1) * cand + DECOR.SIZE <= w:
+            off = cand // 2
+            break
+    front = [(3 + i * step, h - 2) for i in range(per)]
+    back = [(3 + off + i * step, h - 2 - BACK_LIFT) for i in range(per)]
+    return front + back
 
 
 def decor_placements(lay, keys, positions=None):
