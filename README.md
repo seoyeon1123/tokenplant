@@ -182,7 +182,7 @@ The other checkers are standard library only and run on any `python3`.
 python3 verify/check_syntax.py .    # tree-sitter-swift parse (needs the venv)
 python3 verify/check_members.py .   # missing members · missing enum cases (needs the venv)
 python3 verify/check_data.py        # sprite grids · price table parity across both languages
-python3 verify/run_tests.py         # engine ported to Python + 446 assertions
+python3 verify/run_tests.py         # engine ported to Python + 482 assertions
 python3 verify/make_icon.py         # sprites → Resources/AppIcon.icns
 python3 verify/preview_species.py   # species x stage contact sheet
 python3 verify/gen_motifs.py --write  # Python motifs → generated Swift

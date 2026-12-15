@@ -127,6 +127,15 @@ struct ShopView: View {
                 Text(effectText(item))
                     .font(.system(size: 10)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                // 지금 쓸 수 없는 품목은 **사기 전에** 말해준다. 막지는 않는다 —
+                // 쟁여두는 건 정당한 선택이고, 모르고 사는 것만 막으면 된다.
+                if let note = PlantEngine.usableAgainNote(item, store.save,
+                                                          today: store.today, now: Date()) {
+                    Text(note)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: 4)
@@ -478,10 +487,28 @@ struct BagView: View {
             if let key = store.lastDecorFound {
                 flash = L10n.text("\(DecorIcons.name(key)) 이(가) 나왔어요 — 도감 탭의 정원에 놓였어요")
             } else {
-                flash = w > 0 ? L10n.text("\(item.name) — 물 +\(w.formatted()) mL") : L10n.text("\(item.name) 사용")
+                flash = used(item, waterGained: w)
             }
         case .noEffect(let why): flash = why
         case .notOwned: flash = L10n.text("가진 게 없어요")
+        }
+    }
+
+    /// 쓰고 나서 **무슨 일이 일어났는지**를 적는다.
+    ///
+    /// 들어간 물이 0 인 품목은 「거름 사용」처럼 동작만 메아리치고 끝났다. 거름은
+    /// 즉시 들어가는 물이 없고 **앞으로 7일의 유입**을 늘리는 품목이라, 그 말을 안 하면
+    /// 화면에 변화가 하나도 없어서 눌러도 아무 일이 없는 것처럼 보인다.
+    /// 씨앗도 같다 — 예약은 다음 이식 때 효과가 나오므로 지금 보이는 게 없다.
+    private func used(_ item: ShopItem, waterGained w: Int) -> String {
+        if w > 0 { return L10n.text("\(item.name) — 물 +\(w.formatted()) mL") }
+        switch item {
+        case .fertilizer:
+            return L10n.text("거름 — 앞으로 \(store.fertilizerDaysLeft)일간 들어오는 물 +\(PlantBalance.fertilizerBonusPercent)%")
+        case .premiumSeed, .legendarySeed:
+            return L10n.text("\(item.name) — 다음 씨앗은 \(item.seedGuarantee?.label ?? "") 이상 확정이에요")
+        default:
+            return L10n.text("\(item.name) 사용")
         }
     }
 

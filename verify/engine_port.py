@@ -549,8 +549,117 @@ def thirst_level(s, today):
     idle = ddays(s.last_water_day, today)
     if idle < THIRSTY_AFTER: return 0.0
     if idle >= PARCHED_AFTER: return 1.0
-    span = float(PARCHED_AFTER - THIRSTY_AFTER)
-    return min(1.0, (idle - THIRSTY_AFTER) / max(1.0, span))
+    # THIRSTY_AFTER 당일에 0 을 돌려주면 "3일부터 마른다"가 실제로는 4일부터가 된다.
+    # 그 날을 램프의 첫 칸으로 센다 — 3일 0.2 → 7일 1.0.
+    span = float(PARCHED_AFTER - THIRSTY_AFTER + 1)
+    return min(1.0, (idle - THIRSTY_AFTER + 1) / max(1.0, span))
+
+
+def rate_is_measured(s):
+    """실측이 됐나 — `daily_rate` 가 기본값으로 물러나지 않는가. 재조정의 문지기다."""
+    daily = s.daily_raw
+    if not daily: return False
+    keys = sorted(daily)
+    stop = max(keys[-1], s.last_date or keys[-1])
+    start = max(keys[0], dshift(stop, -(DAILY_WINDOW - 1)))
+    total = sum(v for k, v in daily.items() if start <= k <= stop)
+    if total <= 0:
+        return ddays(keys[0], keys[-1]) + 1 >= DAILY_MIN_DAYS
+    return ddays(start, stop) + 1 >= DAILY_MIN_DAYS
+
+
+def refit_cycles(s):
+    """초반 그루의 목표를 이 사람 속도로 다시 잡는다. 그루당 한 번 · 줄이는 방향만.
+
+    `grow` 를 안 타므로 그 안에서 하던 일을 여기서 직접 한다 —
+    특히 **열매는 그루당 한 번**이라 9단계를 건너뛰면 영영 못 본다.
+    """
+    if not rate_is_measured(s): return
+    fitted = seed_cycle(s)
+    for name in ("pot", "pot2"):
+        p = getattr(s, name)
+        if p is None or p.cycle_fitted: continue
+        if not (fitted < p.cycle and p.water < p.cycle // 3):
+            p.cycle_fitted = True
+            continue
+        p.cycle = fitted
+        p.cycle_fitted = True
+        before = p.stage
+        p.stage = max(before, stage_index(p.water, fitted))
+        if p.stage > before:
+            push(s, "levelUp", p.stage)
+            if p.stage >= 8 and not p.fruit:
+                p.fruit = True
+                push(s, "fruit")
+        if p.ready: push(s, "ready")
+
+
+def nutrient_slots(s):
+    """영양제를 줄 수 있는 화분 번호. 빈 슬롯과 이미 준 그루는 빠진다."""
+    out = []
+    for i, name in enumerate(("pot", "pot2")):
+        p = getattr(s, name)
+        if p is None: continue
+        if p.nutrient_uses < NUTRIENT_PER_PLANT and nutrient_gain(p.water, p.cycle) > 0:
+            out.append(i)
+    return out
+
+
+def water_block_reason(s, today):
+    used = s.water_uses_today if s.water_use_day >= today else 0
+    if DAILY_WATER_USES - used <= 0: return "오늘 물은 다 줬어요"
+    pots = [p for p in (s.pot, s.pot2) if p is not None]
+    if pots and all(p.ready for p in pots): return "다 자랐어요"
+    return None
+
+
+def fert_block_reason(s, today):
+    """**7일치가 온전히 들어갈 자리가 있을 때만** 쓴다. 천장 직전이면 몇 초만 늘고 사라진다."""
+    room = FERT_MAX_DAYS - FERT_DAYS
+    base = max(today, s.fert_until or today)
+    return "거름이 아직 남아 있어요" if base > dshift(today, room) else None
+
+
+def would_block_if_owned(s, item, today):
+    """가진 게 없다고 쳐도 막히는가 — **사기 전에** 묻는 질문이다.
+
+    `block_reason` 은 안 가진 품목에 None 을 돌려주므로, 상점이 그걸 그대로 보면
+    **지금 쓸 수 없는 걸 파는** 경우를 못 잡는다.
+    """
+    if item == "water": return water_block_reason(s, today)
+    if item == "fertilizer": return fert_block_reason(s, today)
+    if item == "nutrient":
+        return None if nutrient_slots(s) else "이미 줬어요"
+    return None
+
+
+def block_reason(s, item, today):
+    """지금 이 품목을 쓸 수 없는 이유. 쓸 수 있으면(또는 가진 게 없으면) None.
+
+    **홈 문구 · 퀵 슬롯 · 창고가 이 함수 하나를 본다.** 따로 판정하던 때는
+    홈이 「창고에 쓸 게 있어요」라고 하는데 창고에 가면 「이 그루엔 이미 줬어요」로
+    막혀 있었다 — 홈은 가지고 있나를, 창고는 쓸 수 있나를 물었던 것이다.
+    """
+    if s.count(item) <= 0: return None
+    return would_block_if_owned(s, item, today)
+
+
+def is_usable_now(s, item, today):
+    return s.count(item) > 0 and block_reason(s, item, today) is None
+
+
+def display_state(s, today):
+    if any(e[0] == "levelUp" for e in s.events): return "levelUp"
+    if s.pot is None: return "seed"
+    t = thirst_level(s, today)
+    if t >= 1: return "parched"
+    if t > 0: return "thirsty"
+    # **쓸 수 있는 것만 센다.** 가진 것만 세면 할 수 없는 일을 하라고 시키는 화면이 된다.
+    for item in ("water", "nutrient", "fertilizer"):
+        if not is_usable_now(s, item, today): continue
+        if item == "fertilizer" and s.fert_active(today): continue
+        return "hasItems"
+    return "seed" if s.pot.stage == 0 else "idle"
 
 
 def price(s, item):
@@ -632,9 +741,9 @@ def use(s, item, today, roll=0):
         # **남은 기간에 이어 붙인다.** 배수는 안 겹치고 기간만 는다 —
         # 예전엔 7일이 다시 시작이라 돌고 있는 동안 쓰면 남은 날이 날아갔고,
         # 그래서 화면이 버튼을 막아 "사도 바로 못 쓰는 품목"이 됐다.
+        if fert_block_reason(s, today): return ("noEffect", 0)
         base = max(today, s.fert_until or today)
         ceiling = dk(dparse(today) + timedelta(days=FERT_MAX_DAYS))
-        if base >= ceiling: return ("noEffect", 0)
         consume(s, item)
         s.fert_until = min(dk(dparse(base) + timedelta(days=FERT_DAYS)), ceiling)
         return ("ok", 0)

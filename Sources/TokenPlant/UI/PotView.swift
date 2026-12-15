@@ -326,22 +326,37 @@ struct PotView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(.green)
             } else if let days = store.daysToTransplant(slot), days > 0 {
-                Text(L10n.text("이식까지 약 \(days)일"))
+                // 누적은 막대 **아래**로 내렸다. 막대 옆에 두면 큰 숫자가 기준이 되어
+                // 막대를 그 숫자로 읽게 되는데, 둘은 서로 다른 걸 재고 있다.
+                Text(L10n.text("총 \(Int(shownWater).formatted()) mL · 이식까지 약 \(days)일"))
+                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            } else {
+                Text(L10n.text("총 \(Int(shownWater).formatted()) mL"))
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
             }
         }
     }
 
-    // 막대와 **같은 것**을 말해야 한다.
+    // 막대와 **같은 것**을 말해야 한다. 여기서 두 번 틀렸다.
     //
-    // 예전엔 왼쪽이 `322,550 mL`(누적), 오른쪽이 `/ 476,892`(다음 단계 문턱)였다.
+    // 처음엔 왼쪽이 `322,550 mL`(누적), 오른쪽이 `/ 476,892`(다음 단계 문턱)였다.
     // 나란히 놓이니 분수로 읽혀서 "68% 찼다"로 보이는데, 막대는 이번 **단계** 진행도라
-    // 11% 였다. 둘 다 각자는 맞는데 같이 놓으니 틀린 말이 됐고, 화면은 결국
-    // "토큰을 쓰는데 물이 안 찬다"로 읽혔다. (실제로는 사이클의 42%가 차 있었다.)
+    // 11% 였다. 그래서 `/` 를 없앴다.
     //
-    // 그래서 `/` 를 없앤다. 분수로 안 보이면 오해할 여지가 없다.
-    // 누적은 이 앱의 보람이라 남기고, 오른쪽은 문턱 대신 **남은 양**을 말한다.
-    private var gaugeLeft: String { L10n.text("총 \(Int(shownWater).formatted()) mL") }
+    // 그래도 같은 오해가 남았다. 왼쪽의 `총 205,014 mL` 는 사이클의 54% 인데 막대는
+    // 81% 를 가리킨다 — 큰 숫자가 기준이 되어 막대를 그 숫자로 읽게 되고, 그러면
+    // 막대가 "안 맞는" 것으로 보인다. 게다가 이 막대는 **끝까지 차는 걸 볼 일이 없다**:
+    // 100% 에 닿는 순간 단계가 올라 0 으로 돌아간다.
+    //
+    // 숫자를 지우는 게 아니라 **막대에 이름을 붙인다.** 왼쪽은 막대가 재는 구간을 말하고,
+    // 누적은 막대 아래로 내려 자기 줄을 갖는다.
+    private var gaugeLeft: String {
+        guard let p = pot else { return L10n.text("씨앗 → Lv.2") }
+        let lv = p.stageIndex + 1
+        guard lv < PlantBalance.stageCount else { return L10n.text("거목 → 이식") }
+        return L10n.text("Lv.\(lv) → Lv.\(lv + 1)")
+    }
 
     private var gaugeRight: String {
         guard store.waterToNext(slot) != nil else { return L10n.text("만렙") }
@@ -601,11 +616,25 @@ struct PotQuickSlots: View {
     /// 이번엔 거꾸로 "둘 다 가능"으로 읽혔다. 분수를 버리고 말로 쓴다.
     private var waterAllowance: some View {
         let left = store.waterUsesLeftToday
-        return Text(left > 0 ? L10n.text("오늘 \(left)번 더") : L10n.text("오늘은 끝"))
-            .font(.system(size: 9, design: .monospaced))
-            .foregroundStyle(left > 0 ? Color.secondary : Color.orange)
-            .help(left > 0 ? L10n.text("오늘 \(left)번 더 줄 수 있어요")
-                           : L10n.text("오늘은 다 줬어요 — 안 쓴 토큰은 지갑에 그대로 남습니다"))
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(left > 0 ? L10n.text("오늘 \(left)번 더") : L10n.text("오늘은 끝"))
+                .font(.system(size: 9, design: .monospaced))
+                .foregroundStyle(left > 0 ? Color.secondary : Color.orange)
+                .help(left > 0 ? L10n.text("오늘 \(left)번 더 줄 수 있어요")
+                               : L10n.text("오늘은 다 줬어요 — 안 쓴 토큰은 지갑에 그대로 남습니다"))
+            // 막힌 칸은 회색이 되기만 하고 이유는 `.help()` 안에만 있었다 —
+            // 마우스를 올려야 보이니, 눌러본 사람에겐 그냥 고장이다.
+            if let why = blockedNote {
+                Text(why)
+                    .font(.system(size: 9)).foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// 가지고 있는데 지금 못 쓰는 칸의 이유. 여럿이면 첫 하나만 — 줄이 늘면 안 읽는다.
+    private var blockedNote: String? {
+        items.compactMap { store.blockReason($0) }.first
     }
 
     /// 지금 못 쓰는 품목. 판정은 창고와 **같은 곳**(`PlantStore.blockReason`)에서 온다 —
@@ -624,7 +653,7 @@ struct PotQuickSlots: View {
         case .nutrient:
             let slots = store.nutrientSlots
             guard !slots.isEmpty else {
-                return L10n.text("줄 수 있는 그루가 없어요 — 그루마다 한 번이고, 다 자란 그루엔 안 들어가요")
+                return L10n.text("이미 줬어요 — 영양제는 그루마다 한 번만 줄 수 있어요")
             }
             if store.slotCount == 2 { return L10n.text("어느 화분에 줄지 골라요 · 한 그루에 한 번뿐이에요") }
             return L10n.text("지금 쓰면 +\((store.nutrientGain(0) ?? 0).formatted()) mL · 한 그루에 한 번뿐이에요")

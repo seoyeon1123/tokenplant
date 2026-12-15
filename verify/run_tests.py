@@ -1127,6 +1127,122 @@ check(ddays(D1, s.fert_until) <= FERT_MAX_DAYS, N, f"{ddays(D1, s.fert_until)}�
 check(s.count("fertilizer") > 0, N, "천장에 닿았는데 계속 소모됐다")
 eq(use(s, "fertilizer", D1)[0], "noEffect", N)
 
+# ══════════ ThirstRampTests ══════════
+N = "testDriesOnTheDayTheConstantSays"
+s = fresh(); s.last_water_day = D1
+check(thirst_level(s, dshift(D1, THIRSTY_AFTER)) > 0, N,
+      f"상수는 {THIRSTY_AFTER}일인데 그날 아직 안 마른다")
+eq(thirst_level(s, dshift(D1, THIRSTY_AFTER - 1)), 0.0, N, "하루 전인데 벌써 마른다")
+eq(thirst_level(s, dshift(D1, PARCHED_AFTER)), 1.0, N)
+
+# ══════════ HasItemsConsistencyTests ══════════
+# 홈 문구와 창고 버튼은 **같은 질문**에 답해야 한다. 홈은 「가지고 있나」를,
+# 창고는 「쓸 수 있나」를 묻고 있어서 「쓸 게 있어요」를 보고 가면 막혀 있었다.
+DH = "2026-09-09"
+
+def hi_save(nut=0, wat=0, fert=0, nut_used=0):
+    s = fresh()
+    s.pot = Pot(species="tomato", water=10_000, cycle=100_000, nutrient_uses=nut_used)
+    if nut: s.inv["nutrient"] = nut
+    if wat: s.inv["water"] = wat
+    if fert: s.inv["fertilizer"] = fert
+    s.last_water_day = DH          # 목마름이 문구를 가로채지 않게
+    return s
+
+N = "testSpentNutrientDoesNotClaimThereIsSomethingToUse"
+s = hi_save(nut=1, nut_used=NUTRIENT_PER_PLANT)
+check(block_reason(s, "nutrient", DH) is not None, N, "창고가 안 막는다")
+check(display_state(s, DH) != "hasItems", N, "창고는 막는데 홈은 쓸 게 있다고 한다")
+
+N = "testFreshNutrientIsAnnounced"
+s = hi_save(nut=1)
+check(block_reason(s, "nutrient", DH) is None, N)
+eq(display_state(s, DH), "hasItems", N)
+
+N = "testWaterCapSilencesTheHomeLine"
+s = hi_save(wat=2)
+eq(display_state(s, DH), "hasItems", N)
+s.water_use_day = DH; s.water_uses_today = DAILY_WATER_USES
+check(block_reason(s, "water", DH) is not None, N)
+check(display_state(s, DH) != "hasItems", N, "오늘 더 못 주는데 주라고 한다")
+
+N = "testSecondPotKeepsNutrientUsable"
+s = hi_save(nut=1, nut_used=NUTRIENT_PER_PLANT)
+s.pot2 = Pot(species="rose", water=10_000, cycle=100_000)
+eq(nutrient_slots(s), [1], N)
+check(block_reason(s, "nutrient", DH) is None, N)
+eq(display_state(s, DH), "hasItems", N)
+
+N = "testNothingOwnedMeansNoReason"
+s = hi_save()
+for it in ("water", "nutrient", "fertilizer"):
+    check(block_reason(s, it, DH) is None, N, it)
+    check(not is_usable_now(s, it, DH), N, it)
+check(display_state(s, DH) != "hasItems", N)
+
+# ══════════ RefitEventTests ══════════
+# 재조정이 단계를 올릴 때 `grow` 를 안 타서 연출이 통째로 빠졌다.
+def light_user():
+    s = fresh()
+    s.pot = Pot(species="tomato", water=30_000, cycle=LEGACY_CYCLE_WATER)
+    for back in range(5):
+        d = dshift("2026-09-09", -back)
+        s.daily_raw[d] = 5_000_000
+        s.daily_water[d] = 700
+    s.last_date = "2026-09-09"
+    return s
+
+N = "testRefitActuallyRuns"
+s = light_user(); before_cycle = s.pot.cycle
+refit_cycles(s)
+check(s.pot.cycle_fitted, N)
+check(s.pot.cycle < before_cycle, N, "재조정이 안 돌았다 — 아래 단정이 전부 공허해진다")
+
+N = "testRefitPushesLevelUp"
+s = light_user(); refit_cycles(s)
+check(s.pot.stage > 0, N)
+check(any(e[0] == "levelUp" for e in s.events), N, "단계가 올랐는데 연출이 없다")
+
+N = "testRefitDoesNotSwallowTheFruit"
+s = light_user(); refit_cycles(s)
+check(s.pot.stage >= 8, N, "이 표본은 열매를 지나칠 만큼 뛰어야 한다")
+check(s.pot.fruit, N, "열매 표시가 안 남아 다음에 또 터진다")
+check(any(e[0] == "fruit" for e in s.events), N, "그루당 한 번인 열매를 건너뛰었다")
+
+N = "testRefitAnnouncesReadyToTransplant"
+s = light_user(); refit_cycles(s)
+check(s.pot.ready, N, "이 표본은 완주해야 한다")
+check(any(e[0] == "ready" for e in s.events), N, "다 자란 채로 조용히 서 있는다")
+
+N = "testRefitNeverLowersTheStage"
+s = light_user(); s.pot.stage = 9
+refit_cycles(s)
+eq(s.pot.stage, 9, N)
+
+# ══════════ BuyingWhatYouCannotUseTests ══════════
+# 상점이 지금 못 쓰는 걸 경고 없이 팔았다. 거름이 천장(21일)까지 찬 사람에게
+# 하루치 반을 받고 팔았고, 산 사람은 일주일 동안 쓰지 못했다.
+N = "testShopSeesTheBlockEvenWhenYouOwnNone"
+s = fresh()
+s.fert_until = dshift(DH, FERT_MAX_DAYS)            # 천장까지 찬 상태
+eq(s.count("fertilizer"), 0, N)
+check(block_reason(s, "fertilizer", DH) is None, N, "안 가진 품목에 이유를 댄다")
+check(would_block_if_owned(s, "fertilizer", DH) is not None, N,
+      "사도 못 쓰는데 상점이 그걸 모른다")
+
+N = "testOwningItDoesNotChangeTheVerdict"
+s.inv["fertilizer"] = 1
+eq(block_reason(s, "fertilizer", DH), would_block_if_owned(s, "fertilizer", DH), N,
+   "가진 뒤의 답과 사기 전의 답이 다르면 둘 중 하나가 거짓말이다")
+
+N = "testRoomBelowTheCeilingUnblocks"
+s = fresh(); s.inv["fertilizer"] = 1
+s.fert_until = dshift(DH, FERT_MAX_DAYS - FERT_DAYS)   # 14일 = 7일치가 딱 들어간다
+check(would_block_if_owned(s, "fertilizer", DH) is None, N, "자리가 있는데 막는다")
+s.fert_until = dshift(DH, FERT_MAX_DAYS - FERT_DAYS + 1)
+check(would_block_if_owned(s, "fertilizer", DH) is not None, N,
+      "7일치가 안 들어가는데 통과시킨다 — 몇 초만 늘고 사라진다")
+
 # ══════════ 결과 ══════════
 print(f"\n단정 {PASS + len(FAIL)}개 중 {PASS}개 통과, {len(FAIL)}개 실패")
 if FAIL:

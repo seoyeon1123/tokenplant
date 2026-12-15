@@ -501,13 +501,7 @@ final class PlantStore {
     /// 퀵 슬롯과 창고가 **이것 하나**를 본다. 따로 판정하던 때는 창고만 물의 하루 상한을 안 봐서,
     /// 다 쓴 날에도 「사용」이 켜져 있다가 누르면 거절 문구만 떴다.
     func blockReason(_ item: ShopItem) -> String? {
-        guard save.count(item) > 0 else { return nil }
-        switch item {
-        case .water: return PlantEngine.waterBlockReason(save, today: DayKey.make(clock()))
-        case .fertilizer: return PlantEngine.fertilizerBlockReason(save, now: clock())
-        case .nutrient: return nutrientSlots.isEmpty ? L10n.text("줄 수 있는 그루가 없어요 (그루마다 한 번)") : nil
-        default: return nil
-        }
+        PlantEngine.blockReason(item, save, today: today, now: clock())
     }
 
     /// 이 그루에 영양제를 더 줄 수 있나. 이식하면 저절로 풀린다.
@@ -524,8 +518,8 @@ final class PlantStore {
         return g > 0 ? g : nil
     }
 
-    /// 영양제를 줄 수 있는 화분 번호들.
-    var nutrientSlots: [Int] { (0..<slotCount).filter { nutrientGain($0) != nil } }
+    /// 영양제를 줄 수 있는 화분 번호들. 홈 문구·퀵 슬롯과 **같은 판정**을 본다.
+    var nutrientSlots: [Int] { PlantEngine.nutrientSlots(save) }
 
     // MARK: 며칠치인가 — 상점의 모든 큰 숫자가 여기를 지난다
 

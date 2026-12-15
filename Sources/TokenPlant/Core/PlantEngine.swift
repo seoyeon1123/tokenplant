@@ -773,7 +773,7 @@ enum PlantEngine {
             }
             // 비례. 남은 거리를 당긴다 — 초반엔 크고 후반엔 작아진다.
             let gain = Nutrient.water(currentWater: pot.water, cycle: pot.cycleWater)
-            guard gain > 0 else { return .noEffect(reason: L10n.text("이미 다 자랐어요")) }
+            guard gain > 0 else { return .noEffect(reason: L10n.text("다 자라서 더 당길 게 없어요")) }
             consume(item, &save)
             save[keyPath: key]?.nutrientUses += 1
 
@@ -854,7 +854,88 @@ enum PlantEngine {
         let base = max(now, save.fertilizerExpiresAt ?? now)
         guard let limit = Calendar.current.date(byAdding: .day, value: room, to: now),
               base > limit else { return nil }
-        return L10n.text("거름이 \(save.fertilizerDaysLeft(now: now))일 남아 있어요 — \(room)일 이하로 줄면 더 붙일 수 있어요")
+        let wait = fertilizerWaitDays(save, now: now) ?? 1
+        return L10n.text("거름이 \(save.fertilizerDaysLeft(now: now))일 남았어요 — \(wait)일 뒤에 더 줄 수 있어요")
+    }
+
+    /// 거름을 다시 붙일 수 있게 되기까지 남은 일수. 지금 붙일 수 있으면 nil.
+    ///
+    /// **`fertilizerDaysLeft` 로 빼면 안 된다.** 그건 내림이라 20.7일을 20 으로 보고
+    /// "6일 뒤" 라고 말하는데, 6일 뒤에도 14.7일이 남아 여전히 막힌다 —
+    /// 말한 날에 눌러보면 또 안 되는 안내가 된다.
+    /// 만료 시각에서 직접 재고 **올림**한다. 늦게 말할지언정 이르게 말하지 않는다.
+    static func fertilizerWaitDays(_ save: PlantSave, now: Date) -> Int? {
+        let room = PlantBalance.fertilizerMaxDays - PlantBalance.fertilizerDays
+        guard let e = save.fertilizerExpiresAt,
+              let unblock = Calendar.current.date(byAdding: .day, value: -room, to: e),
+              unblock > now else { return nil }
+        return max(1, Int((unblock.timeIntervalSince(now) / 86_400).rounded(.up)))
+    }
+
+    /// 영양제를 줄 수 있는 화분 번호. 빈 슬롯과 이미 준 그루는 빠진다.
+    static func nutrientSlots(_ save: PlantSave) -> [Int] {
+        let keys: [WritableKeyPath<PlantSave, PotState?>] = [\.pot, \.pot2]
+        return keys.indices.filter { i in
+            guard let p = save[keyPath: keys[i]] else { return false }
+            return p.nutrientUses < PlantBalance.nutrientUsesPerPlant
+                && Nutrient.water(currentWater: p.water, cycle: p.cycleWater) > 0
+        }
+    }
+
+    /// 지금 이 품목을 쓸 수 없는 이유. 쓸 수 있으면(또는 가진 게 없으면) nil.
+    ///
+    /// **홈 문구 · 퀵 슬롯 · 창고가 이 함수 하나를 본다.** 따로 판정하던 때는
+    /// 홈이 「창고에 쓸 게 있어요. 주면 더 빨리 자랍니다」라고 하는데 창고에 가면
+    /// 「이 그루엔 이미 줬어요」로 막혀 있었다. 홈은 **가지고 있나**를 묻고 창고는
+    /// **쓸 수 있나**를 물었던 것이다 — 다른 질문에 같은 얼굴을 하고 있었다.
+    static func blockReason(_ item: ShopItem, _ save: PlantSave,
+                            today: String, now: Date) -> String? {
+        guard save.count(item) > 0 else { return nil }
+        return wouldBlockIfOwned(item, save, today: today, now: now)
+    }
+
+    /// 가진 게 없다고 쳐도 막히는가 — **사기 전에** 묻는 질문이다.
+    ///
+    /// `blockReason` 은 안 가진 품목에 nil 을 돌려준다(물어볼 일이 아니니까).
+    /// 그래서 상점이 그걸 그대로 보면 **지금 쓸 수 없는 걸 파는** 경우를 못 잡는다.
+    /// 실제로 거름이 천장(21일)까지 찬 사람에게 하루치 반을 받고 팔았고,
+    /// 산 사람은 일주일 동안 쓰지 못했다.
+    static func wouldBlockIfOwned(_ item: ShopItem, _ save: PlantSave,
+                                  today: String, now: Date) -> String? {
+        switch item {
+        case .water: return waterBlockReason(save, today: today)
+        case .fertilizer: return fertilizerBlockReason(save, now: now)
+        case .nutrient:
+            return nutrientSlots(save).isEmpty
+                ? L10n.text("이미 줬어요 — 이식하면 다시 쓸 수 있어요") : nil
+        default: return nil
+        }
+    }
+
+    /// 사기 전에 띄울 한 줄 — **언제부터 쓸 수 있는지**. 지금 쓸 수 있으면 nil.
+    ///
+    /// 막지는 않는다. 쟁여두는 건 정당한 선택이다 — 모르고 사는 것만 막는다.
+    static func usableAgainNote(_ item: ShopItem, _ save: PlantSave,
+                                today: String, now: Date) -> String? {
+        guard wouldBlockIfOwned(item, save, today: today, now: now) != nil else { return nil }
+        switch item {
+        case .water:
+            return waterUsesLeft(save, today: today) <= 0
+                ? L10n.text("지금 사면 내일부터 쓸 수 있어요")
+                : L10n.text("지금 사면 이식한 뒤에 쓸 수 있어요")
+        case .fertilizer:
+            // 천장(21일)에서 7일치가 들어갈 자리(14일)까지 내려오는 데 걸리는 날.
+            return L10n.text("지금 사면 \(fertilizerWaitDays(save, now: now) ?? 1)일 뒤부터 쓸 수 있어요")
+        case .nutrient:
+            return L10n.text("지금 사면 이식한 뒤에 쓸 수 있어요")
+        default: return nil
+        }
+    }
+
+    /// 지금 바로 쓸 수 있는가 — 가지고 있고, 막는 이유도 없다.
+    static func isUsableNow(_ item: ShopItem, _ save: PlantSave,
+                            today: String, now: Date) -> Bool {
+        save.count(item) > 0 && blockReason(item, save, today: today, now: now) == nil
     }
 
     private static func consume(_ item: ShopItem, _ save: inout PlantSave) {
@@ -1018,8 +1099,16 @@ enum PlantEngine {
         if thirst > 0 { return .thirsty }
 
         // 창고에 쓸 게 있으면 그게 최우선 문구다 — 사놓고 잊어버리면 산 의미가 없다.
-        if save.count(.water) > 0 || save.count(.nutrient) > 0
-            || (save.count(.fertilizer) > 0 && !save.fertilizerActive(now: now)) {
+        //
+        // **쓸 수 있는 것만 센다.** 가진 것만 셌더니 「창고에 쓸 게 있어요. 주면 더 빨리
+        // 자랍니다」를 보고 창고에 갔는데 「이 그루엔 이미 줬어요」로 막혀 있었다.
+        // 오늘 물을 두 번 다 준 날도 같았다. 할 수 없는 일을 하라고 시키는 화면이다.
+        let growth: [ShopItem] = [.water, .nutrient, .fertilizer]
+        if growth.contains(where: { item in
+            guard isUsableNow(item, save, today: today, now: now) else { return false }
+            // 거름은 이미 돌고 있으면 재촉하지 않는다 — 효과가 이미 붙어 있다.
+            return item != .fertilizer || !save.fertilizerActive(now: now)
+        }) {
             return .hasItems
         }
         if pot.stageIndex == 0 { return .seed }
