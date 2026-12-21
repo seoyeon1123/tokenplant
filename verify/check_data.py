@@ -857,6 +857,31 @@ def check_localization():
                 if lit not in keys:
                     bad("L10n", f"{path.name}: {lang} 번역이 없다 — {lit!r}")
 
+    # Info.plist 가 그 언어를 선언했는지. macOS 는 여기 없는 언어를 앱에 넘기지
+    # 않으므로, 번역표만 늘리면 코드는 멀쩡한데 화면은 안 바뀐다 — 0.2.9 에서
+    # 영어 번역을 다 넣고도 한국어가 나온 이유다.
+    tags = {"korean": "ko", "simplifiedChinese": "zh-Hans", "english": "en"}
+    cases = re.search(r"enum Language[^{]*\{\s*case ([^\n]+)", read("Core/L10n.swift"))
+    if not cases:
+        bad("L10n", "L10n.Language 의 case 를 못 읽었다")
+        return
+    want = set()
+    for name in (c.strip() for c in cases.group(1).split(",")):
+        if name not in tags:
+            bad("L10n", f"L10n.Language.{name} 에 대응하는 Info.plist 태그를 모른다"
+                        " (verify/check_data.py 의 tags 에 추가해라)")
+        else:
+            want.add(tags[name])
+
+    plist = (ROOT / "Resources/Info.plist").read_text(encoding="utf-8")
+    block = re.search(r"<key>CFBundleLocalizations</key>\s*<array>(.*?)</array>", plist, re.S)
+    have = set(re.findall(r"<string>([^<]+)</string>", block.group(1))) if block else set()
+    for tag in sorted(want - have):
+        bad("L10n", f"Info.plist 의 CFBundleLocalizations 에 {tag} 가 없다"
+                    " — macOS 가 그 언어를 앱에 안 넘긴다")
+    for tag in sorted(have - want):
+        bad("L10n", f"Info.plist 가 {tag} 를 선언하는데 L10n 에 그 언어가 없다")
+
 
 def main():
     check_scene()

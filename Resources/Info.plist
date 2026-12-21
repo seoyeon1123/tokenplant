@@ -8,10 +8,14 @@
 	<string>TokenPlant</string>
 	<key>CFBundleExecutable</key>
 	<string>TokenPlant</string>
+	<!-- macOS 는 여기 없는 언어를 앱에 넘기지 않는다. 번역표만 추가하고 이 목록을
+	     안 고치면 L10n 이 영어를 볼 기회 자체가 없고, 시스템 설정의 앱별 언어
+	     목록에도 안 뜬다. 0.2.9 에서 실제로 이것 때문에 영어가 안 나왔다. -->
 	<key>CFBundleDevelopmentRegion</key>
-	<string>ko</string>
+	<string>en</string>
 	<key>CFBundleLocalizations</key>
 	<array>
+		<string>en</string>
 		<string>ko</string>
 		<string>zh-Hans</string>
 	</array>
