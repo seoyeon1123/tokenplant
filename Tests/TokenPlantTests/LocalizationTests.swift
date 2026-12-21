@@ -6,10 +6,12 @@ final class LocalizationTests: XCTestCase {
     func testLanguagePreferenceOrderAndFallback() {
         XCTAssertEqual(L10n.language(for: ["zh-Hans-CN", "ko-KR"]), .simplifiedChinese)
         XCTAssertEqual(L10n.language(for: ["ko-KR", "zh-Hans"]), .korean)
-        XCTAssertEqual(L10n.language(for: ["en-US", "zh_CN"]), .simplifiedChinese)
+        XCTAssertEqual(L10n.language(for: ["en-US", "zh_CN"]), .english)
         XCTAssertEqual(L10n.language(for: ["zh-SG"]), .simplifiedChinese)
-        XCTAssertEqual(L10n.language(for: ["en-US"]), .korean)
-        XCTAssertEqual(L10n.language(for: []), .korean)
+        XCTAssertEqual(L10n.language(for: ["en-US"]), .english)
+        // An untranslated locale gets English, not Korean.
+        XCTAssertEqual(L10n.language(for: ["fr-FR", "de-DE"]), .english)
+        XCTAssertEqual(L10n.language(for: []), .english)
     }
     func testKoreanStringsArePreserved() {
         XCTAssertEqual(L10n.text("화분", language: .korean), "화분")
@@ -21,6 +23,18 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(L10n.text("\(2)시간", language: .simplifiedChinese), "2 小时")
         XCTAssertEqual(L10n.text("\(45)분", language: .simplifiedChinese), "45 分钟")
         XCTAssertEqual(L10n.lookup("새 모이통", language: .simplifiedChinese), "喂鸟器")
+    }
+    func testEnglishNamesAndDisplayUnits() {
+        XCTAssertEqual(L10n.text("튤립", language: .english), "Tulip")
+        XCTAssertEqual(L10n.text("행운", language: .english), "Lucky")
+        XCTAssertEqual(L10n.text("\(2)시간", language: .english), "2 hr")
+        XCTAssertEqual(L10n.text("\(45)분", language: .english), "45 min")
+        XCTAssertEqual(L10n.lookup("새 모이통", language: .english), "Bird feeder")
+        XCTAssertEqual(L10n.text("unknown \(42)", language: .english), "unknown 42")
+    }
+    func testEveryKoreanStringHasAnEnglishTranslation() {
+        // The Chinese catalog is the key set of record: both tables must cover it.
+        XCTAssertEqual(Set(L10n.english.keys), Set(L10n.simplifiedChinese.keys))
     }
     func testArgumentsCanBeReordered() {
         XCTAssertEqual(L10n.text("\(7)일간 +\(25)% · 사용 중 \(3)일", language: .simplifiedChinese),
@@ -49,9 +63,11 @@ final class LocalizationTests: XCTestCase {
             placeholders.matches(in: value, range: NSRange(value.startIndex..., in: value))
                 .map { (value as NSString).substring(with: $0.range) }.sorted()
         }
-        for (source, translation) in L10n.simplifiedChinese {
-            XCTAssertEqual(tokens(source), tokens(translation), source)
-            XCTAssertNil(korean.firstMatch(in: translation, range: NSRange(translation.startIndex..., in: translation)), source)
+        for table in [L10n.simplifiedChinese, L10n.english] {
+            for (source, translation) in table {
+                XCTAssertEqual(tokens(source), tokens(translation), source)
+                XCTAssertNil(korean.firstMatch(in: translation, range: NSRange(translation.startIndex..., in: translation)), source)
+            }
         }
     }
     func testShopCategoryKeysStayLanguageIndependent() {

@@ -790,6 +790,74 @@ def check_decor_reachable():
             bad("decorSpots", f"{key} 의 장식 자리가 {slots}개뿐이다")
 
 
+# ── 13. 번역 빠짐 ──────────────────────────────────────────────
+
+def check_localization():
+    """L10n 을 거친 문자열이 번역표 두 개에 다 있는지.
+
+    빠지면 조용히 한국어가 그대로 나간다 — 앱이 안 죽으니 아무도 모르고,
+    영어권 사용자는 화분·상점·창고를 읽지 못한 채 앱을 지운다.
+    0.2.8 까지 영어 자체가 없었던 것도 이걸 안 보고 있었기 때문이다.
+    """
+    def table(name):
+        text = (SRC / f"Core/{name}").read_text(encoding="utf-8")
+        return set(re.findall(r'^        "((?:[^"\\]|\\.)*)": ', text, re.M))
+
+    try:
+        tables = {"중국어": table("ChineseTranslations.swift"),
+                  "영어": table("EnglishTranslations.swift")}
+    except OSError as e:                         # noqa: BLE001
+        bad("L10n", f"번역표를 못 읽었다: {e}")
+        return
+
+    if tables["중국어"] != tables["영어"]:
+        only_zh = sorted(tables["중국어"] - tables["영어"])
+        only_en = sorted(tables["영어"] - tables["중국어"])
+        bad("L10n", f"번역표의 키가 다르다 — 중국어만 {only_zh[:5]}, 영어만 {only_en[:5]}")
+
+    def literals(source):
+        """L10n.text/lookup 의 첫 문자열 인자를 \\(...) → {N} 으로 정규화해 뽑는다."""
+        out = []
+        for m in re.finditer(r'L10n\.(?:text|lookup)\(\s*"', source):
+            i = m.end()
+            buf, n, depth, interp = [], 0, 0, False
+            while i < len(source):
+                c = source[i]
+                if interp:
+                    if c == "(":
+                        depth += 1
+                    elif c == ")":
+                        depth -= 1
+                        if depth == 0:
+                            interp = False
+                            buf.append("{%d}" % n)
+                            n += 1
+                    i += 1
+                    continue
+                if c == "\\":
+                    if source[i + 1] == "(":
+                        interp, depth = True, 1
+                        i += 2
+                        continue
+                    buf.append(source[i:i + 2])
+                    i += 2
+                    continue
+                if c == '"':
+                    break
+                buf.append(c)
+                i += 1
+            out.append("".join(buf))
+        return out
+
+    for path in sorted(SRC.glob("**/*.swift")):
+        for lit in literals(path.read_text(encoding="utf-8")):
+            if not lit:
+                continue
+            for lang, keys in tables.items():
+                if lit not in keys:
+                    bad("L10n", f"{path.name}: {lang} 번역이 없다 — {lit!r}")
+
+
 def main():
     check_scene()
     check_decor_reachable()
@@ -802,13 +870,14 @@ def main():
     check_stage_counts()
     check_motifs()
     check_garden_blooms()
+    check_localization()
 
     if FAIL:
         print(f"데이터 검사 실패 {len(FAIL)}건\n")
         for f in FAIL:
             print("  ✗", f)
         return 1
-    print("데이터 검사 통과 — 씬 레이아웃 · 스프라이트 격자 · 팔레트 · 품목 아이콘 · 가격표 양언어 일치 · 테스트 리터럴 · 단계 수 · 꽃 모티프 · 정원 개화")
+    print("데이터 검사 통과 — 씬 레이아웃 · 스프라이트 격자 · 팔레트 · 품목 아이콘 · 가격표 양언어 일치 · 테스트 리터럴 · 단계 수 · 꽃 모티프 · 정원 개화 · 번역 빠짐")
     return 0
 
 
