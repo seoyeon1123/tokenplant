@@ -21,7 +21,7 @@ a feeder or a birdbath, a bird flies in and perches there.
 
 ## Languages
 
-The app follows your macOS language preferences. Korean remains the fallback; Simplified Chinese is supported. Change the app language in System Settings → General → Language & Region → Applications, then relaunch TokenPlant. Language selection does not change save IDs, usage parsing, or automatic updates.
+English, Korean and Simplified Chinese. The app follows your macOS language preferences; anything else falls back to English. Change the app language in System Settings → General → Language & Region → Applications, then relaunch TokenPlant. Language selection does not change save IDs, usage parsing, or automatic updates.
 
 ## Requirements
 
