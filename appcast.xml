@@ -3,6 +3,14 @@
     <channel>
         <title>TokenPlant</title>
         <item>
+            <title>0.2.10</title>
+            <pubDate>Mon, 21 Dec 2026 16:19:00 +0900</pubDate>
+            <sparkle:version>202612211619</sparkle:version>
+            <sparkle:shortVersionString>0.2.10</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/seoyeon1123/tokenplant/releases/download/v0.2.10/TokenPlant-0.2.10.zip" length="2416044" type="application/octet-stream" sparkle:edSignature="hZLK+VyJZF1P0vodq8yxM5pGM+CV/hsH6LLCKL6w7XqhGgCSqy+yz1ysyyfz116SoygndoHpii31jvlkp1k1Bw=="/>
+        </item>
+        <item>
             <title>0.2.9</title>
             <pubDate>Mon, 21 Dec 2026 11:19:00 +0900</pubDate>
             <sparkle:version>202612211119</sparkle:version>
